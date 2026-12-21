@@ -1,0 +1,61 @@
+# Builds the Windows and Linux installers on GitHub's own computers.
+# Every push: installers appear under the run's "Artifacts".
+# A tag like v1.2.0: they are also attached to a new Release for people to download.
+name: Build installers
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install build tools
+        run: pip install "PyQt5==5.15.*" "pyinstaller==6.*"
+      - name: Check the code starts
+        run: python app/main.py --version
+      - name: Build the program
+        run: pyinstaller --noconfirm packaging/windows/sayitplayit.spec
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path app/main.py -Pattern "^VERSION = '(.+)'").Matches[0].Groups[1].Value
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$v" packaging/windows/installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: out/*.exe
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the .deb
+        run: sh packaging/linux/build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-installer
+          path: out/*.deb
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true
