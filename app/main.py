@@ -12,7 +12,7 @@ from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
 from words import GAMES
 
-VERSION = '1.2.0'
+VERSION = '1.2.1'
 NAME = 'Say It Play It'
 
 
@@ -189,7 +189,7 @@ class Stage(QWidget):
         text(p, 'What do you want to play?', 800, 80, 60)
         for i, (g, x, y) in enumerate(self.TILES):
             on = bool(self.s.active(g.key)); up = 8 if i == self.hover and on else 0; p.setOpacity(1 if on else .4)
-            box(p, x, y - up, 356, 320, 36, '#fff', games.FOAM[i % 6], 9); self.icon(p, g.key, x + 178, y + 128 - up); text(p, g.title, x + 178, y + 250 - up, 42, w=330); text(p, NOTE[g.key], x + 178, y + 293 - up, 22, '#5B6874', bold=False)
+            box(p, x, y - up, 356, 320, 36, '#fff', games.FOAM[i % 6], 9); self.icon(p, g.key, x + 178, y + 128 - up); text(p, g.title, x + 178, y + 250 - up, 42, w=300); text(p, NOTE[g.key], x + 178, y + 293 - up, 22, '#5B6874', bold=False)
         p.setOpacity(1)
     def icon(self, p, k, x, y):
         t = self.clock
@@ -502,7 +502,7 @@ class Kiosk(QWidget):
                 elif w is None: self.drop_pin(); (after or self.first_pin)()
                 else: self.first_pin(after, cancel)
             QTimer.singleShot(0, lambda: self._pin('Type it again to be sure', two, cancel=cancel))
-        self._pin('Welcome to ' + NAME + '.\nChoose a 4-digit PIN for grown-ups.' if not after else 'Choose a new 4-digit PIN', one, cancel=cancel)
+        self._pin('Welcome to ' + NAME + ".\nChoose a 4-digit PIN for grown-ups.\nYou'll need it to exit." if not after else 'Choose a new 4-digit PIN', one, cancel=cancel)
     def change_pin(self): self.hide_panel(); self.first_pin(self.open_panel, True)
     def open_panel(self): self.releaseKeyboard(); self.hide_panel(); self.panel = Panel(self)
     def hide_panel(self):

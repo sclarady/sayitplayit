@@ -51,9 +51,10 @@ def dot(p, x, y, r, fill, line=None, lw=5):
     p.setPen(QPen(QColor(line), lw) if line else Qt.NoPen); p.setBrush(QColor(fill)); p.drawEllipse(QPointF(x, y), r, r)
 
 
-def foam(p, s, cx, cy, size, color, rot=0, alpha=1.0):
-    """A chunky foam letter."""
+def foam(p, s, cx, cy, size, color, rot=0, alpha=1.0, line=False):
+    """A chunky foam letter. line=True: letters side by side share one writing line, so p and g hang below it."""
     path = QPainterPath(); f = font(size); path.addText(0, 0, f, s); b = path.boundingRect()
+    if line: q = QPainterPath(); q.addText(0, 0, f, 'dp'); r = q.boundingRect(); b = QRectF(b.x(), r.y(), b.width(), r.height())
     p.save(); p.setOpacity(p.opacity() * alpha); p.translate(cx, cy); p.rotate(rot); p.translate(-b.center())
     c = QColor(color); d = size * .035
     for i in (3, 2, 1):
@@ -265,14 +266,14 @@ class Balloon(Game):
 class Machine(Game):
     key = 'cvc'; title = 'Word Machine'
     def setup(self):
-        ch = list(self.label.upper()[:8]); n = len(ch); self.ang = 0.0; self.out = 0.0; self.idle = 0.0; self.held = None
+        ch = list(self.label[:8]); n = len(ch); self.ang = 0.0; self.out = 0.0; self.idle = 0.0; self.held = None
         self.slots = [(800 + (i - (n - 1) / 2) * 160, 165) for i in range(n)]
         spots = [(800 + (i - (n - 1) / 2) * 190, 800 + (i % 2) * 18) for i in range(n)]
         order = list(range(n))
         while n > 1 and order == list(range(n)) and len(set(ch)) > 1: random.shuffle(order)
         self.tiles = [dict(c=c, x=spots[order[i]][0], y=spots[order[i]][1], home=spots[order[i]], slot=None, col=FOAM[(i + self.n) % 6]) for i, c in enumerate(ch)]
     def ready(self): self.set('build')
-    def open(self, c): return [i for i, t in enumerate(self.label.upper()[:8]) if t == c and not any(q['slot'] == i for q in self.tiles)]
+    def open(self, c): return [i for i, t in enumerate(self.label[:8]) if t == c and not any(q['slot'] == i for q in self.tiles)]
     def put(self, tile, i):
         tile['slot'] = i; tile['x'], tile['y'] = self.slots[i]; self.held = None; self.idle = 0; self.bits.add(10, *self.slots[i], ['#FFD23F', tile['col']], 180, 60, 9, 500, .6, 'o')
         if all(t['slot'] is not None for t in self.tiles): self.model()
@@ -292,7 +293,7 @@ class Machine(Game):
     def typed(self, ch):
         if self.phase == 'build':
             for t in self.tiles:
-                if t['slot'] is None and t['c'] == ch.upper(): self.put(t, self.open(t['c'])[0]); return
+                if t['slot'] is None and t['c'].lower() == ch.lower(): self.put(t, self.open(t['c'])[0]); return
     def length(self, s): return 2.6 if s == 2 else 1.7
     def update(self, dt):
         if self.phase == 'act': self.ang += dt * 3.2
@@ -320,11 +321,11 @@ class Machine(Game):
             else: text(p, '?' if done < 1 else self.label, 840, 510, 110, w=220)
         for i in range(3): dot(p, 770 + i * 70, 682, 16, '#2FA85A' if self.step > i or self.phase == 'cheer' else '#F3F6F8', INK, 4)
         for x, y in self.slots: box(p, x - 70, y - 88, 140, 176, 22, '#fff', '#F5A623' if self.phase == 'model' else INK, 6)
-        for i, c in enumerate(self.label.upper()[:8]): foam(p, c, *self.slots[i], 112, '#DDE3E8', alpha=.75) if self.open(c) and i in self.open(c) else None
+        for i, c in enumerate(self.label[:8]): foam(p, c, *self.slots[i], 112, '#DDE3E8', alpha=.75, line=True) if self.open(c) and i in self.open(c) else None
         for t in sorted(self.tiles, key=lambda t: t is self.held):
             wob = math.sin(self.clock * 2.4 + t['home'][0]) * 5 if t['slot'] is None and t is not self.held else 0
             hop = abs(math.sin(self.t * 6 - (t['slot'] or 0) * .6)) * 12 if self.phase in ('model', 'act') and self.t < 1.2 else 0
-            foam(p, t['c'], t['x'], t['y'] - hop, 112 if t is not self.held else 130, t['col'], wob)
+            foam(p, t['c'], t['x'], t['y'] - hop, 112 if t is not self.held else 130, t['col'], wob, line=True)
         if self.out: pic(p, self.item, mix(1060, 1390, self.out), mix(560, 500, self.out), mix(80, 270, self.out), math.sin(self.clock * 3) * 4 * self.out) or text(p, self.label, 1390, 540, 120, w=380)
 
 
@@ -430,8 +431,8 @@ class Rocket(Game):
         for _ in range(90): dot(p, rnd.uniform(-300, 1900), rnd.uniform(0, 700), rnd.uniform(1.5, 4), '#fff')
         dot(p, 1430, 150, 78, '#F4E7B0'); dot(p, 1405, 130, 14, '#DFCF8E'); dot(p, 1455, 175, 20, '#DFCF8E'); box(p, 1020, 752, 280, 30, 8, '#56616C')
     def draw(self, p):
-        box(p, 130, 60, 580, 340, 40, '#fff', '#F5A623' if self.phase == 'model' else INK, 7)
-        foam(p, self.label, 420, 228, 250 * (1 + .1 * self.app.level() * (self.phase == 'listen')), FOAM[self.k % 6])
+        box(p, 130, 88, 580, 312, 40, '#fff', '#F5A623' if self.phase == 'model' else INK, 7)
+        foam(p, self.label, 420, 242, 250 * (1 + .1 * self.app.level() * (self.phase == 'listen')), FOAM[self.k % 6])
         for i in range(self.k):
             x, y = self.spot(i); pop = min(1, max(0, (self.t - i * .06) * 5)) if self.phase == 'intro' else 1
             if i >= self.fuel: Balloon.star(p, x, y, 46 * pop + .1, True)
