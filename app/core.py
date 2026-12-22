@@ -23,7 +23,7 @@ RATE = 16000
 class Settings:
     START = {'cv': 'no go two hi bye', 'vc': 'up on in out eat', 'cvc': 'cat dog cup bus pig ball',
              'cvcv': 'mama dada bye-bye no-no choo-choo'}
-    DEFAULT = dict(pin='', screen='', covers=True, sensitivity=5, gate=0, whisper=False, ears='voice', wait=8, rounds=5, volume=85, minutes=0,
+    DEFAULT = dict(pin='', screen='', covers=True, sensitivity=5, gate=0, whisper=True, ears='voice', wait=8, rounds=5, volume=85, minutes=0,
                    echo=False, source='', on={}, extra={})
 
     def __init__(self):

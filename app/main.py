@@ -12,7 +12,7 @@ from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
 from words import GAMES
 
-VERSION = '1.2.5'
+VERSION = '1.2.6'
 NAME = 'Say It Play It'
 
 
