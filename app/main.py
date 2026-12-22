@@ -12,7 +12,7 @@ from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
 from words import GAMES
 
-VERSION = '1.2.1'
+VERSION = '1.2.2'
 NAME = 'Say It Play It'
 
 
@@ -524,6 +524,24 @@ class Kiosk(QWidget):
         e.accept(); QApplication.exit(0)
 
 
+def keep_crash_notes():
+    """If something breaks, write where in the code it happened to crash-log.txt, then close as before. No PIN, words or sound go in it."""
+    import faulthandler, traceback
+    path = os.path.join(core.DATA, 'crash-log.txt')
+    try:
+        if os.path.exists(path) and os.path.getsize(path) > 200000: os.remove(path)
+        log = open(path, 'a', encoding='utf-8')
+    except OSError: return
+    log.write('\n--- %s started %s on %s\n' % (VERSION, time.strftime('%Y-%m-%d %H:%M:%S'), sys.platform)); log.flush()
+    faulthandler.enable(log)                                    # crashes inside Qt or Windows itself
+    def broke(kind, err, tb):                                   # mistakes in our own code
+        log.write(kind.__name__ + '\n' + ''.join(traceback.format_tb(tb))); log.flush()
+        try: desktop_locks(False)
+        finally: os._exit(1)
+    sys.excepthook = broke
+    return log
+
+
 def main():
     if '--unlock' in sys.argv:
         from PyQt5.QtCore import QCoreApplication
@@ -535,7 +553,7 @@ def main():
     fam = QFontDatabase().families(); games.FAMILY[0] = next((f for f in ('Andika', 'Andika New Basic', 'DejaVu Sans') if f in fam), 'Sans Serif'); a.setFont(font(17, False)); ic = os.path.join(core.ASSETS, 'sayitplayit.png'); a.setWindowIcon(QIcon(ic))
     os.makedirs(core.DATA, exist_ok=True); lk = QLockFile(os.path.join(core.DATA, 'lock')); lk.setStaleLockTime(0)
     if not lk.tryLock(200): print(NAME + ' is already running.'); return 0
-    k = Kiosk(); k.show(); return a.exec_()
+    notes = keep_crash_notes(); k = Kiosk(); k.show(); return a.exec_()
 
 
 if __name__ == '__main__': sys.exit(main())
