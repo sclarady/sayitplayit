@@ -288,7 +288,7 @@ class Mic(QObject):
         self._reset()
 
     def _reset(self):
-        self.pre, self.clip, self.loud, self.voiced, self.quiet = [], [], 0, 0, 0
+        self.pre, self.clip, self.loud, self.voiced, self.quiet, self.peak = [], [], 0, [], 0, 0.0
 
     @staticmethod
     def sources():
@@ -423,22 +423,24 @@ class Mic(QObject):
         if self.record is not None:
             self.record.append(frame)
         th = self.threshold()
-        self.level += (min(1.0, max(0.0, (rms - th * .5) / (th * 5))) - self.level) * .45
+        self.level += (min(1.0, max(0.0, (rms - th * .9) / (th * 5))) - self.level) * .45     # the rings move only for a sound loud enough to count
         if rms < self.floor: self.floor += (rms - self.floor) * .1
         elif rms < th or not self.listening: self.floor += (min(rms, 1500) - self.floor) * .004
         else: self.floor += (min(rms, 1500) - self.floor) * .0008
         self.floor = max(self.floor, 15)
         if not self.listening: return
-        if rms > th:
-            self.loud += 1; self.quiet = 0
-            self.voiced += self.hum(last + a) > .6
+        # A sound has to cross the line to start. After that its softer parts count too, down to a little below the line.
+        if rms > (min(th, max(th * .6, self.floor * 1.5)) if self.clip else th):
+            self.loud += 1; self.quiet = 0; self.peak = max(self.peak, rms)
+            if self.hum(last + a) > .6: self.voiced.append(rms)
             self.clip.append(frame)
         elif self.clip:
             self.quiet += 1; self.clip.append(frame)
         self.pre = (self.pre + [frame])[-12:]
         if self.clip and (self.quiet >= 16 or len(self.clip) > 200):
-            # 0.14 s of voice, and voice for a fair share of the sound. Four seconds without a break is a TV, not a try.
-            ok = self.voiced >= 7 and self.voiced >= self.loud * .3 and len(self.clip) <= 200
+            # 0.1 s of voice that holds its loudness (a tap or knock rings, but fades at once), and voice for a fair share
+            # of the sound. Four seconds without a break is a TV, not a try.
+            ok = sum(v > self.peak * .4 for v in self.voiced) >= 5 and len(self.voiced) >= self.loud * .3 and len(self.clip) <= 200
             if self.s['whisper'] and 24 <= self.loud and len(self.clip) <= 200: ok = True     # 0.5 s of whisper or "sss"
             clip = b''.join(self.clip)
             self._reset()

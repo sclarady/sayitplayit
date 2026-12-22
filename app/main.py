@@ -12,7 +12,7 @@ from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
 from words import GAMES
 
-VERSION = '1.2.3'
+VERSION = '1.2.4'
 NAME = 'Say It Play It'
 
 
@@ -172,7 +172,9 @@ class Stage(QWidget):
         g = self.game; g.draw(p); g.bits.draw(p)
         box(p, 24, 20, 78, 70, 20, '#fff', INK, 5); h = QPainterPath(); h.moveTo(40, 54); h.lineTo(63, 32); h.lineTo(86, 54); p.setPen(QPen(INK, 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.setBrush(Qt.NoBrush); p.drawPath(h); p.drawRect(QRectF(48, 54, 30, 22))
         for i in range(g.total): dot(p, 126 + i * 26, 55, 8, '#FFD23F' if i < g.n else '#fff', INK, 3)
-        if g.phase in ('model', 'listen', 'act'): self.ears(p, *g.ear, g.phase)
+        if g.phase in ('model', 'listen', 'act'):       # the microphone shows only once it is really listening, so a quick answer is not lost
+            soon = g.phase == 'listen' and self.s['ears'] == 'voice' and not self.mic.listening
+            self.ears(p, *g.ear, 'model' if soon else g.phase)
 
     def ears(self, p, x, y, phase):
         """Speaker = listen to me. Microphone with moving rings = your turn."""
