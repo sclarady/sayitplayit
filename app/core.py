@@ -1,5 +1,5 @@
 """Settings, sound in, sound out. No internet, nothing leaves this computer."""
-import array, hashlib, json, math, os, shutil, sys, tempfile, time, wave
+import array, ctypes, hashlib, json, math, os, shutil, sys, tempfile, time, wave
 from PyQt5.QtCore import QObject, QProcess, QTimer, QUrl, pyqtSignal
 from words import GAMES, BEATS
 
@@ -194,6 +194,85 @@ class Convert:
         return out.tobytes()
 
 
+class WinMic(QObject):
+    """The microphone on Windows, read straight from Windows (waveIn). Qt 5's own reader crashed when the grown-ups' area opened.
+    Windows fills the buffers in turn; a timer picks up the full ones. If the game is busy for a moment, sound is skipped, nothing breaks."""
+    COUNT, SIZE = 16, RATE // 25 * 2            # 16 buffers of 40 ms
+    DONE = 1                                    # WHDR_DONE
+
+    class Format(ctypes.Structure):
+        _pack_ = 1
+        _fields_ = [('tag', ctypes.c_uint16), ('channels', ctypes.c_uint16), ('rate', ctypes.c_uint32), ('bytes', ctypes.c_uint32),
+                    ('align', ctypes.c_uint16), ('bits', ctypes.c_uint16), ('extra', ctypes.c_uint16)]
+
+    class Header(ctypes.Structure):
+        _fields_ = [('data', ctypes.c_void_p), ('length', ctypes.c_uint32), ('recorded', ctypes.c_uint32), ('user', ctypes.c_size_t),
+                    ('flags', ctypes.c_uint32), ('loops', ctypes.c_uint32), ('next', ctypes.c_void_p), ('reserved', ctypes.c_size_t)]
+
+    class Caps(ctypes.Structure):
+        _pack_ = 1
+        _fields_ = [('maker', ctypes.c_uint16), ('product', ctypes.c_uint16), ('version', ctypes.c_uint32), ('name', ctypes.c_uint16 * 32),
+                    ('formats', ctypes.c_uint32), ('channels', ctypes.c_uint16), ('reserved', ctypes.c_uint16)]
+
+    _lib = None
+
+    @classmethod
+    def lib(cls):
+        if cls._lib is None:
+            w = ctypes.WinDLL('winmm'); u, vp, hp = ctypes.c_uint, ctypes.c_void_p, ctypes.POINTER(cls.Header)
+            for name, args in (('waveInGetNumDevs', []), ('waveInGetDevCapsW', [ctypes.c_size_t, ctypes.POINTER(cls.Caps), u]),
+                               ('waveInOpen', [ctypes.POINTER(vp), u, ctypes.POINTER(cls.Format), ctypes.c_size_t, ctypes.c_size_t, ctypes.c_uint32]),
+                               ('waveInPrepareHeader', [vp, hp, u]), ('waveInUnprepareHeader', [vp, hp, u]), ('waveInAddBuffer', [vp, hp, u]),
+                               ('waveInStart', [vp]), ('waveInReset', [vp]), ('waveInClose', [vp])):
+                fn = getattr(w, name); fn.argtypes, fn.restype = args, u
+            cls._lib = w
+        return cls._lib
+
+    @classmethod
+    def names(cls):
+        """Every microphone, in Windows' own order. Windows cuts these names at 31 letters."""
+        out = []
+        for i in range(cls.lib().waveInGetNumDevs()):
+            c = cls.Caps(); bad = cls.lib().waveInGetDevCapsW(i, ctypes.byref(c), ctypes.sizeof(c))
+            out.append('' if bad else bytes(c.name).decode('utf-16-le', 'replace').split('\0')[0])
+        return out
+
+    def __init__(self, parent, got, lost):
+        super().__init__(parent); self.got, self.lost, self.h, self.heads, self.at = got, lost, None, [], 0
+        self.timer = QTimer(self); self.timer.timeout.connect(self.poll)
+
+    def start(self, number=None):
+        """number: a place in names(), or None for Windows' default microphone."""
+        w = self.lib(); f = self.Format(1, 1, RATE, RATE * 2, 2, 16, 0); h = ctypes.c_void_p()
+        dev, flag = (0xFFFFFFFF, 0) if number is None else (number, 4)      # 4: let Windows convert to our rate
+        if w.waveInOpen(ctypes.byref(h), dev, ctypes.byref(f), 0, 0, flag): return False
+        self.h = h
+        for _ in range(self.COUNT):
+            mem = ctypes.create_string_buffer(self.SIZE); q = self.Header(data=ctypes.addressof(mem), length=self.SIZE)
+            self.heads.append((q, mem))                                     # both kept until stop(): Windows writes into them
+            if w.waveInPrepareHeader(h, ctypes.byref(q), ctypes.sizeof(q)) or w.waveInAddBuffer(h, ctypes.byref(q), ctypes.sizeof(q)): self.stop(); return False
+        if w.waveInStart(h): self.stop(); return False
+        self.last = time.monotonic(); self.timer.start(20); return True
+
+    def poll(self):
+        out = []
+        for _ in range(self.COUNT):
+            q, mem = self.heads[self.at]
+            if not q.flags & self.DONE: break
+            out.append(mem.raw[:q.recorded]); self.at = (self.at + 1) % self.COUNT
+            q.flags &= ~self.DONE; q.recorded = 0
+            if self.lib().waveInAddBuffer(self.h, ctypes.byref(q), ctypes.sizeof(q)): self.lost(self); return     # unplugged
+        if out: self.last = time.monotonic(); self.got(self, b''.join(out))
+        elif time.monotonic() - self.last > 3: self.lost(self)
+
+    def stop(self):
+        self.timer.stop(); h, self.h = self.h, None
+        if not h: return
+        w = self.lib(); w.waveInReset(h)                                    # Windows hands every buffer back
+        for q, _ in self.heads: w.waveInUnprepareHeader(h, ctypes.byref(q), ctypes.sizeof(q))
+        w.waveInClose(h); self.heads = []; self.at = 0
+
+
 class Mic(QObject):
     """Listens for a voice. It never scores how a word was said: any real try counts."""
     voice = pyqtSignal(bytes)
@@ -213,6 +292,7 @@ class Mic(QObject):
 
     @staticmethod
     def sources():
+        if WINDOWS: return list(dict.fromkeys(n for n in WinMic.names() if n))
         if QT_AUDIO:
             try:
                 from PyQt5.QtMultimedia import QAudio, QAudioDeviceInfo
@@ -225,6 +305,7 @@ class Mic(QObject):
     def start(self):
         if self.proc: return
         src = self.s['source']
+        if WINDOWS: self._win(src); return
         if QT_AUDIO: self._qt(src); return
         if shutil.which('parec'):
             cmd = ['parec', '--raw', '--format=s16le', '--rate=%d' % RATE, '--channels=1', '--latency-msec=40'] + (['--device=' + src] if src else [])
@@ -243,6 +324,17 @@ class Mic(QObject):
         self.tries += 1
         self.problem.emit()
         QTimer.singleShot(min(1000 * self.tries, 8000), self.start)     # microphone unplugged: keep trying
+
+    def _win(self, src):
+        number = next((i for i, n in enumerate(WinMic.names()) if n and src.startswith(n)), None) if src else None
+        p = self.proc = WinMic(self, self._got, self._lost)
+        if not p.start(number): self._lost(p)
+
+    def _got(self, p, data):
+        if p is not self.proc: return
+        self.buf += data
+        while len(self.buf) >= self.FRAME and self.proc is p:
+            frame, self.buf = self.buf[:self.FRAME], self.buf[self.FRAME:]; self._frame(frame)
 
     def _qt(self, src):
         try:

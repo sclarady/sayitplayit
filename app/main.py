@@ -12,7 +12,7 @@ from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
 from words import GAMES
 
-VERSION = '1.2.2'
+VERSION = '1.2.3'
 NAME = 'Say It Play It'
 
 
@@ -372,7 +372,7 @@ class Panel(QWidget):
         l.addWidget(self.note('A sound has to pass the dark line to count. Room noise should stay left of it; voices should go past it.'))
         self.chk = QPushButton('Check my room'); self.chk.setObjectName('go'); self.chk.clicked.connect(self.room1); self.clr = QPushButton('Forget room check'); self.clr.clicked.connect(self.room0); self.clr.setVisible(bool(self.s['gate'])); self.row(l, 'Background noise', self.chk, self.clr)
         self.rm = self.note('Does it react to background sounds? Run this with the TV, fans and people as they usually are.' if not self.s['gate'] else 'Set for your room. Run it again if you move the microphone or the room gets louder.'); self.rm.setMinimumHeight(48); l.addWidget(self.rm)
-        c = QComboBox(); c.addItem('Computer’s default microphone', ''); [c.addItem(x, x) for x in Mic.sources()]; i = c.findData(self.s['source']); c.setCurrentIndex(max(0, i)); c.setMaximumWidth(560)
+        c = QComboBox(); c.addItem('Computer’s default microphone', ''); [c.addItem(x, x) for x in Mic.sources()]; i = c.findData(self.s['source']); i = i if i >= 0 or not core.WINDOWS else next((j for j in range(1, c.count()) if self.s['source'].startswith(c.itemData(j))), 0); c.setCurrentIndex(max(0, i)); c.setMaximumWidth(560)
         def ch(i): self.s['source'] = c.itemData(i); self.k.mic.stop(); self.k.mic.start()
         c.activated.connect(ch); self.row(l, 'Microphone', c); self.row(l, 'How easily it hears voices', QLabel('Loud only'), self.sens(), QLabel('Very quiet')); t = QPushButton('Play a word'); t.clicked.connect(lambda: self.k.spk.play(voice_file('go'))); self.row(l, 'Volume', self.slider('volume', 10, 100), t)
         mu = QPushButton('Muted' if self.k.stage.muted else 'Mute', checkable=True, checked=self.k.stage.muted); mu.toggled.connect(lambda on: (self.k.stage.set_mute(on), mu.setText('Muted' if on else 'Mute'))); self.row(l, 'Game sound', mu, QLabel('Or press F8 while playing. The microphone stays on.'))
