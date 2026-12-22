@@ -12,7 +12,7 @@ from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
 from words import GAMES
 
-VERSION = '1.2.4'
+VERSION = '1.2.5'
 NAME = 'Say It Play It'
 
 
@@ -97,8 +97,11 @@ class Stage(QWidget):
     def set_mute(self, on):
         self.muted = on
         if on and self.spk.busy: then = self.spk.then; self.spk.stop(); self.spk.play(None, then)      # go quiet now, keep the game moving
-    def open_ears(self): QTimer.singleShot(280, self._ears)      # let the speakers go quiet first
+    def open_ears(self):
+        """Listen as soon as the speakers have gone quiet: 0.1 s of calm, or 0.28 s at most."""
+        self.mic.calm = 0; self.opening = time.monotonic(); QTimer.singleShot(20, self._ears)
     def _ears(self):
+        if self.mic.calm < 5 and time.monotonic() - self.opening < .28: QTimer.singleShot(20, self._ears); return
         if self.game and self.game.phase == 'listen' and not self.paused and not self.spk.busy and self.s['ears'] == 'voice': self.mic.listen(True)
     def close_ears(self): self.mic.listen(False)
     def hearing(self): return bool(self.mic.clip)
@@ -400,7 +403,7 @@ class Panel(QWidget):
         m = self.k.mic
         if self.tabs.currentIndex() == 1:
             if not m.listening and not self.k.spk.busy and time.monotonic() - self.k.spk.ended > .3: m.listen(True)
-            self.bar.update(); self.got.setText('No microphone found' if not m.ok else 'Heard a voice' if time.monotonic() - self.gotat < 1.3 else 'Listening…')
+            self.bar.update(); self.got.setText('No microphone found' if not m.ok else 'Heard a voice' if time.monotonic() - self.gotat < 1.3 else m.why[0] if time.monotonic() - m.why[1] < 1.3 else 'Listening…')
         elif m.listening: m.listen(False)
 
     # play

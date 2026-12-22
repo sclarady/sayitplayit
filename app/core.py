@@ -284,11 +284,12 @@ class Mic(QObject):
         self.s, self.proc, self.level, self.listening = settings, None, 0.0, False
         self.floor, self.buf, self.ok, self.tries = 120.0, b'', False, 0
         self.record = self.measure = None
+        self.calm, self.why = 0, ('', 0.0)          # why the last sound did not count, and when
         self.rms, self.hp = 0.0, [0.0] * 4
         self._reset()
 
     def _reset(self):
-        self.pre, self.clip, self.loud, self.voiced, self.quiet, self.peak = [], [], 0, [], 0, 0.0
+        self.pre, self.clip, self.loud, self.voiced, self.quiet, self.peak = [], [], [], [], 0, 0.0
 
     @staticmethod
     def sources():
@@ -427,11 +428,11 @@ class Mic(QObject):
         if rms < self.floor: self.floor += (rms - self.floor) * .1
         elif rms < th or not self.listening: self.floor += (min(rms, 1500) - self.floor) * .004
         else: self.floor += (min(rms, 1500) - self.floor) * .0008
-        self.floor = max(self.floor, 15)
+        self.floor = max(self.floor, 15); self.calm = self.calm + 1 if rms < th else 0
         if not self.listening: return
         # A sound has to cross the line to start. After that its softer parts count too, down to a little below the line.
         if rms > (min(th, max(th * .6, self.floor * 1.5)) if self.clip else th):
-            self.loud += 1; self.quiet = 0; self.peak = max(self.peak, rms)
+            self.loud.append(rms); self.quiet = 0; self.peak = max(self.peak, rms)
             if self.hum(last + a) > .6: self.voiced.append(rms)
             self.clip.append(frame)
         elif self.clip:
@@ -440,8 +441,12 @@ class Mic(QObject):
         if self.clip and (self.quiet >= 16 or len(self.clip) > 200):
             # 0.1 s of voice that holds its loudness (a tap or knock rings, but fades at once), and voice for a fair share
             # of the sound. Four seconds without a break is a TV, not a try.
-            ok = sum(v > self.peak * .4 for v in self.voiced) >= 5 and len(self.voiced) >= self.loud * .3 and len(self.clip) <= 200
-            if self.s['whisper'] and 24 <= self.loud and len(self.clip) <= 200: ok = True     # 0.5 s of whisper or "sss"
+            ok = sum(v > self.peak * .4 for v in self.voiced) >= 5 and len(self.voiced) >= len(self.loud) * .3 and len(self.clip) <= 200
+            # A whisper or "sss" has no voice in it. A whispered "six" lasts only 0.25 s, so ask for 0.2 s of sound that holds.
+            if self.s['whisper'] and len(self.loud) >= 10 and sum(v > self.peak * .4 for v in self.loud) >= 6 and len(self.clip) <= 200: ok = True
+            if not ok:
+                self.why = ('Too long without a pause' if len(self.clip) > 200 else 'Too short to count' if len(self.loud) < 10 or self.s['whisper']
+                            else 'Sounds like a whisper or a noise' if len(self.voiced) < len(self.loud) * .3 else 'Too short to count', time.monotonic())
             clip = b''.join(self.clip)
             self._reset()
             if ok:
