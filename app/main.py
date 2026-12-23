@@ -10,9 +10,9 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QG
 import core, games
 from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
-from words import GAMES
+from words import GAMES, PHRASES
 
-VERSION = '1.2.6'
+VERSION = '1.3.0'
 NAME = 'Say It Play It'
 
 
@@ -315,29 +315,64 @@ class Panel(QWidget):
 
     # words
     def words(self):
-        w, l = self.page(); l.addWidget(self.note('Tick the words you want in the game. A few words said many times works better than a long list. Record your own voice for any word; it replaces the computer voice.'))
+        w, l = self.page(); l.addWidget(self.note('Tick the words you want in the game. A few words said many times works better than a long list. Record your own voice, or use a sound file, for anything the game says; it replaces the computer voice.'))
         h = QHBoxLayout(); l.addLayout(h); self.gb = {}
         for g in games.ALL: b = QPushButton(NOTE[g.key].capitalize() if g.key in ('letters', 'numbers', 'colors') else g.key.upper(), checkable=True); b.setToolTip(g.title); b.clicked.connect(lambda _, k=g.key: self.fill(k)); h.addWidget(b); self.gb[g.key] = b
         h.addStretch(); self.add = QPushButton('Add a word…'); self.add.clicked.connect(self.new_word); h.addWidget(self.add)
+        h2 = QHBoxLayout(); l.addLayout(h2); b = QPushButton('Game phrases', checkable=True); b.setToolTip('Yes! I heard you! You did it! Wow!'); b.clicked.connect(lambda _: self.fill('phrases')); h2.addWidget(b); self.gb['phrases'] = b; h2.addSpacing(24); f = QPushButton('Use a folder of sounds…'); f.clicked.connect(self.folder); h2.addWidget(f); e = QPushButton('Save list of everything it says…'); e.clicked.connect(self.save_list); h2.addWidget(e); h2.addStretch()
         self.tb = QTableWidget(0, 5); self.tb.setHorizontalHeaderLabels(['In the game', '', 'Voice', 'Your voice', 'Picture']); self.tb.verticalHeader().hide(); self.tb.setSelectionMode(QTableWidget.NoSelection); self.tb.setFocusPolicy(Qt.NoFocus); self.tb.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.tb.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch); self.tb.setIconSize(QSize(46, 46)); l.addWidget(self.tb)
         self.msg = QLabel(''); self.msg.setStyleSheet('font-weight:bold;color:#1F5FA8'); l.addWidget(self.msg); self.fill('cv'); return w
     def fill(self, g):
-        self.stop_rec(); self.cur = g; [b.setChecked(k == g) for k, b in self.gb.items()]; self.add.setVisible(g in ('cv', 'vc', 'cvc', 'cvcv')); it = self.s.items(g); self.tb.setRowCount(0); self.tb.setRowCount(len(it))
+        self.stop_rec(); self.cur = g; [b.setChecked(k == g) for k, b in self.gb.items()]; self.add.setVisible(g in ('cv', 'vc', 'cvc', 'cvcv')); it = PHRASES if g == 'phrases' else self.s.items(g); self.tb.setRowCount(0); self.tb.setRowCount(len(it))
         for r, (k, t) in enumerate(it):
-            self.tb.setRowHeight(r, 60); c = QCheckBox('  ' + t); c.setStyleSheet('font-size:21px;margin-left:12px'); has = bool(voice_file(k)); c.setChecked(k in self.s['on'][g] and has); c.setEnabled(has); c.toggled.connect(lambda on, k=k, g=g: self.turn(g, k, on)); self.tb.setCellWidget(r, 0, c)
-            f = core.pic_file(k) if g not in ('letters', 'numbers', 'colors') else None; i = QTableWidgetItem(); i.setIcon(QIcon(f) if f else QIcon()); i.setFlags(Qt.ItemIsEnabled); self.tb.setItem(r, 1, i)
+            self.tb.setRowHeight(r, 60); c = QCheckBox('  ' + t); c.setStyleSheet('font-size:21px;margin-left:12px'); has = bool(voice_file(k)); c.setChecked(g == 'phrases' or (k in self.s['on'][g] and has)); c.setEnabled(has and g != 'phrases'); g != 'phrases' and c.toggled.connect(lambda on, k=k, g=g: self.turn(g, k, on)); self.tb.setCellWidget(r, 0, c)
+            f = core.pic_file(k) if g not in ('letters', 'numbers', 'colors', 'phrases') else None; i = QTableWidgetItem(); i.setIcon(QIcon(f) if f else QIcon()); i.setFlags(Qt.ItemIsEnabled); self.tb.setItem(r, 1, i)
             p = QPushButton('Hear it'); p.setEnabled(has); p.clicked.connect(lambda _, k=k: self.k.spk.play(voice_file(k))); self.tb.setCellWidget(r, 2, self.pad(p))
-            own = os.path.exists(core.own_voice(k)); m = QPushButton('Record again' if own else 'Record'); m.clicked.connect(lambda _, k=k, m=m: self.record(k, m)); ws = [m]
+            own = os.path.exists(core.own_voice(k)); m = QPushButton('Record again' if own else 'Record'); m.clicked.connect(lambda _, k=k, m=m: self.record(k, m)); fl = QPushButton('File…'); fl.clicked.connect(lambda _, k=k: self.one_file(k)); ws = [m, fl]
             extra = k in self.s['extra']
             if own and not extra: u = QPushButton('Use computer voice'); u.clicked.connect(lambda _, k=k: (os.remove(core.own_voice(k)), self.fill(self.cur))); ws.append(u)
             self.tb.setCellWidget(r, 3, self.pad(*ws)); ws = []
-            if g not in ('letters', 'numbers', 'colors'):
+            if g not in ('letters', 'numbers', 'colors', 'phrases'):
                 q = QPushButton('Photo…'); q.clicked.connect(lambda _, k=k: self.photo(k)); ws.append(q)
                 if os.path.exists(os.path.join(core.DATA, 'pics', k + '.png')): u = QPushButton('Remove photo'); u.clicked.connect(lambda _, k=k: (os.remove(os.path.join(core.DATA, 'pics', k + '.png')), games.forget_pics(), self.fill(self.cur))); ws.append(u)
                 if extra: d = QPushButton('Delete word'); d.clicked.connect(lambda _, k=k, t=t: self.delete(k, t)); ws.append(d)
             self.tb.setCellWidget(r, 4, self.pad(*ws))
     @staticmethod
     def pad(*ws): w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(6, 5, 6, 5); [h.addWidget(x) for x in ws]; return w
+    def one_file(self, k):
+        f, _ = QFileDialog.getOpenFileName(self, 'Choose a sound file', QDir.homePath(), 'WAV sound (*.wav *.WAV)', options=QFileDialog.DontUseNativeDialog)
+        if not f: return
+        why = core.import_wav(f, k)
+        if why: self.msg.setText('Could not use that file: ' + why + '.'); return
+        self.msg.setText('Done. Here is how it sounds.'); self.k.spk.play(core.own_voice(k)); QTimer.singleShot(0, lambda: self.fill(self.cur))
+    def folder(self):
+        d = QFileDialog.getExistingDirectory(self, 'Choose the folder with your sound files', QDir.homePath(), QFileDialog.ShowDirsOnly | QFileDialog.DontUseNativeDialog)
+        if not d: return
+        names = core.match_names(self.s); used, bad, other = 0, [], []
+        for fn in sorted(os.listdir(d)):
+            stem, ext = os.path.splitext(fn)
+            if ext.lower() != '.wav': continue
+            keys = names.get(core._norm(stem))
+            if not keys: other.append(fn); continue
+            for k in keys:
+                why = core.import_wav(os.path.join(d, fn), k)
+                if why: bad.append('%s (%s)' % (fn, why)); break
+                used += 1
+        m = 'Used %d sound%s.' % (used, '' if used == 1 else 's')
+        if bad: m += ' Could not use: ' + ', '.join(bad[:4]) + ('…' if len(bad) > 4 else '') + '.'
+        if other: m += ' Names not matched: ' + ', '.join(other[:5]) + ('…' if len(other) > 5 else '') + '.'
+        self.msg.setWordWrap(True); self.msg.setText(m); self.fill(self.cur)
+    def save_list(self):
+        f, _ = QFileDialog.getSaveFileName(self, 'Save the list', os.path.join(QDir.homePath(), 'say-it-play-it-voice-list.csv'), 'Spreadsheet (*.csv)', options=QFileDialog.DontUseNativeDialog)
+        if not f: return
+        import csv
+        group = dict({g.key: g.title for g in games.ALL}, phrases='Game phrases')
+        try:
+            with open(f, 'w', newline='', encoding='utf-8-sig') as o:
+                c = csv.writer(o); c.writerow(['Game', 'The voice says', 'File name', 'Your recording'])
+                for g, k, said, fn in core.everything(self.s): c.writerow([group[g], said, fn, 'yes' if os.path.exists(core.own_voice(k)) else ''])
+            self.msg.setText('List saved to ' + f)
+        except OSError as e: self.msg.setText('Could not save: %s' % e.strerror)
     def turn(self, g, k, on): s = self.s['on'][g]; on and k not in s and s.append(k); (not on) and k in s and s.remove(k); self.s.save()
     def record(self, k, b):
         if self.rec: self.stop_rec(); return

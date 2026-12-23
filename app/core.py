@@ -1,7 +1,7 @@
 """Settings, sound in, sound out. No internet, nothing leaves this computer."""
 import array, ctypes, hashlib, json, math, os, shutil, sys, tempfile, time, wave
 from PyQt5.QtCore import QObject, QProcess, QTimer, QUrl, pyqtSignal
-from words import GAMES, BEATS
+from words import GAMES, BEATS, PHRASES, spoken
 
 WINDOWS = sys.platform == 'win32'
 HERE = getattr(sys, '_MEIPASS', None) or os.path.dirname(os.path.abspath(__file__))     # _MEIPASS: the Windows build
@@ -77,6 +77,82 @@ class Settings:
         if '-' in text: return tuple(text.split('-', 1))
         m = (len(text) + 1) // 2
         return text[:m], text[m:]
+
+
+def everything(settings):
+    """Every clip the game can say: (group, key, what it says, file name)."""
+    out = [(g, k, spoken(g, k, t), k + '.wav') for g in GAMES for k, t in settings.items(g)]
+    return out + [('phrases', k, t, k + '.wav') for k, t in PHRASES]
+
+
+def _norm(s): return ''.join(c for c in s.lower() if c.isalnum())
+
+
+def match_names(settings):
+    """File name (without .wav, any case, spaces or dashes) -> keys it fills. "two.wav" fills both the number and the word."""
+    m = {}
+    for g, k, said, _ in everything(settings):
+        for name in {k, said, said.replace('the letter ', ''), dict(settings.items(g)).get(k, said) if g != 'phrases' else said}:
+            if _norm(name): m.setdefault(_norm(name), set()).add(k)
+    return m
+
+
+def _float_wav(src):
+    """Reads a 32-bit float WAV (which Python's wave module refuses). Returns (channels, 4, rate, data) or None."""
+    import struct
+    try:
+        with open(src, 'rb') as f: b = f.read(60 * 1024 * 1024)
+    except OSError: return None
+    if b[:4] != b'RIFF' or b[8:12] != b'WAVE': return None
+    i, fmt, data = 12, None, None
+    while i + 8 <= len(b):
+        tag, n = b[i:i + 4], struct.unpack('<I', b[i + 4:i + 8])[0]
+        if tag == b'fmt ': fmt = b[i + 8:i + 8 + n]
+        elif tag == b'data': data = b[i + 8:i + 8 + n]
+        i += 8 + n + (n & 1)
+    if not fmt or data is None: return None
+    tag, ch, rate, _, _, bits = struct.unpack('<HHIIHH', fmt[:16])
+    if tag == 0xFFFE and len(fmt) >= 26: tag = struct.unpack('<H', fmt[24:26])[0]
+    if tag != 3 or bits != 32: return None
+    data = data[:len(data) // 4 * 4]
+    if sys.byteorder == 'big': a = array.array('f', data); a.byteswap(); data = a.tobytes()
+    return ch, 4, rate, data
+
+
+def import_wav(src, key):
+    """Copy a .wav into the game as this item's voice: made mono 16-bit, quiet edges trimmed, loudness evened out.
+    Returns None if it worked, or a short reason it didn't."""
+    try:
+        with wave.open(src) as w:
+            ch, width, rate, raw = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.readframes(w.getnframes())
+        fl = False
+    except (OSError, EOFError, wave.Error):
+        got = _float_wav(src)
+        if not got: return 'not a WAV file the game can read (save it as WAV)'
+        ch, width, rate, raw = got; fl = True
+    if fl: a = array.array('h', [max(-32768, min(32767, int(x * 32767))) for x in array.array('f', raw)])
+    elif width == 1: a = array.array('h', [(b - 128) << 8 for b in raw])
+    elif width == 2: a = array.array('h', raw)
+    elif width == 3: a = array.array('h', [int.from_bytes(raw[i + 1:i + 3], 'little', signed=True) for i in range(0, len(raw) - 2, 3)])
+    elif width == 4: a = array.array('h', [x >> 16 for x in array.array('i', raw)])
+    else: return 'an unusual WAV format (save it as 16-bit PCM)'
+    if sys.byteorder == 'big' and width in (2, 4): a.byteswap()
+    if ch > 1: a = array.array('h', [sum(a[i:i + ch]) // ch for i in range(0, len(a) - ch + 1, ch)])
+    if len(a) < rate // 10: return 'too short'
+    if len(a) > rate * 8: return 'longer than 8 seconds (trim it to just the word)'
+    n = max(1, rate // 100); pk = [max(map(abs, a[i:i + n])) for i in range(0, len(a) - n + 1, n)]
+    if max(pk) < 300: return 'almost silent'
+    hot = [i for i, v in enumerate(pk) if v > max(pk) * .06]
+    a = a[max(0, hot[0] - 3) * n:min(len(a), (hot[-1] + 10) * n)]
+    g = min(26000 / max(1, max(map(abs, a))), 20)
+    out = own_voice(key)
+    with wave.open(out + '.tmp', 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        b = array.array('h', [max(-32768, min(32767, int(x * g))) for x in a])
+        if sys.byteorder == 'big': b.byteswap()
+        w.writeframes(b.tobytes())
+    os.replace(out + '.tmp', out)
+    return None
 
 
 def own_voice(key): return os.path.join(DATA, 'voice', key + '.wav')

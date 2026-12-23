@@ -44,6 +44,17 @@ Or, in a terminal, in the folder with the file: `sudo apt install ./sayitplayit_
 3. **Sound:** click **Check my room** so it learns to ignore your usual background noise.
 4. **Words:** pick the words to practise. You can record your own voice for any word, add new words, and add photos of the child's own things.
 
+## Using your own voice
+
+Anything the game says can be replaced with your own voice. In the grown-ups' area, open **Words**:
+
+- **Record** a word with the microphone, or click **File…** to use a sound file.
+- **Game phrases** has the four things it says as praise: Yes!, I heard you!, You did it!, and Wow!
+- **Use a folder of sounds…** brings in many at once. Name each file after the word, like `cat.wav`, `bye-bye.wav`, `I heard you.wav`, `A.wav` for a letter or `one.wav` for a number. Capitals and spaces don't matter. `two.wav` is used for both the number 2 and the word "two".
+- **Save list of everything it says…** saves a spreadsheet with all 111 clips and their file names, to use as a checklist.
+
+Files must be **WAV**. Phones and the Windows Sound Recorder usually save .m4a or .mp3: open those in the free program [Audacity](https://www.audacityteam.org/) and use **File → Export Audio → WAV**. The game trims silence at the start and end and evens out the loudness, so the recordings don't need to be perfect. **Use computer voice** puts the original back.
+
 ## Keys for grown-ups
 
 | Key | What it does |
