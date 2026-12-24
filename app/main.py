@@ -3,16 +3,17 @@
 import os, random, re, sys, time
 if sys.platform.startswith('linux') and os.environ.get('DISPLAY') and 'QT_QPA_PLATFORM' not in os.environ:
     os.environ['QT_QPA_PLATFORM'] = 'xcb'       # lets us place windows on exact monitors, on Wayland too
-from PyQt5.QtCore import QDir, QLockFile, QPointF, QRectF, QSize, Qt, QTimer
-from PyQt5.QtGui import QColor, QCursor, QFontDatabase, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PyQt5.QtCore import QDir, QLockFile, QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PyQt5.QtGui import QColor, QCursor, QDesktopServices, QFontDatabase, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QMessageBox, QProgressBar, QPushButton, QSlider, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 import core, games
 from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
+from updates import PAGE as DOWNLOAD_PAGE, Updates
 from words import GAMES, PHRASES
 
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 NAME = 'Say It Play It'
 
 
@@ -245,7 +246,7 @@ QPushButton#go{background:#1F7F43;color:#fff;border-color:#1F7F43;font-weight:bo
 QTabWidget::pane{border:0;border-top:2px solid #CBD4DC} QTabWidget>QWidget>QWidget{background:#F6F8FA} QTabBar::tab{padding:11px 20px;background:transparent} QTabBar::tab:selected{font-weight:bold;border-bottom:4px solid #2F6FC4}
 QTableWidget{background:#fff;border:1px solid #CBD4DC;gridline-color:#E4E9ED} QHeaderView::section{background:#EBEFF2;color:#1E2730;font-size:15px;padding:6px;border:0} QLineEdit,QComboBox{background:#fff;border:2px solid #B7C2CC;border-radius:8px;padding:7px} QComboBox QAbstractItemView{background:#fff;color:#1E2730}
 QProgressBar{border:2px solid #B7C2CC;border-radius:9px;background:#fff;height:24px} QProgressBar::chunk{background:#2FA85A;border-radius:6px} QSlider{min-height:30px}
-QDialog,QMessageBox,QFileDialog{background:#F6F8FA}
+QDialog,QMessageBox,QFileDialog{background:#F6F8FA} QWidget#news{background:#FFF1C2;border:2px solid #E0C46A;border-radius:10px}
 """
 
 
@@ -293,9 +294,12 @@ class Panel(QWidget):
         v = QVBoxLayout(self); v.setContentsMargins(24, 18, 24, 18); top = QHBoxLayout(); v.addLayout(top); t = QLabel('Grown-ups'); t.setStyleSheet('font-size:27px;font-weight:bold'); top.addWidget(t); top.addStretch()
         b = QPushButton('Start the game' if not k.locked else 'Back to the game'); b.setObjectName('go'); b.clicked.connect(k.close_panel); top.addWidget(b)
         x = QPushButton('Close ' + NAME); x.setObjectName('stop'); x.clicked.connect(k.leave); top.addWidget(x)
+        self.news = QWidget(); self.news.setObjectName('news'); h = QHBoxLayout(self.news); h.setContentsMargins(14, 8, 8, 8); self.newst = QLabel(''); h.addWidget(self.newst, 1); b = QPushButton('Skip this version'); b.clicked.connect(self.skip_news); h.addWidget(b)
+        b = QPushButton('Close and download'); b.setObjectName('go'); b.clicked.connect(k.download); h.addWidget(b); self.news.hide(); v.addWidget(self.news)
         self.tabs = QTabWidget(); self.tabs.setMinimumSize(200, 150); v.addWidget(self.tabs, 1)
         for n, f in (('Words', self.words), ('Sound', self.sound), ('Play', self.play), ('Screens', self.screens), ('Progress', self.progress)): self.tabs.addTab(self.scroll(f()), n)
         self.tabs.currentChanged.connect(lambda i: self.fill_progress() if i == 4 else None); self.meter = QTimer(self); self.meter.timeout.connect(self.tickm); self.meter.start(50); k.mic.start(); self.show(); self.raise_()
+        k.updates.checked.connect(self.checked); k.updates.look()          # only here: nothing goes online while a child is playing
 
     @staticmethod
     def scroll(w):
@@ -455,7 +459,17 @@ class Panel(QWidget):
             self.s['screen'] = n; self.k.place(); QTimer.singleShot(250, self.k.reopen_panel)
         for i, s in enumerate(sc): r = s.geometry(); b = QPushButton('%d:  %s   %d × %d%s' % (i + 1, s.name(), r.width(), r.height(), '   (main)' if s is QApplication.primaryScreen() else ''), checkable=True, checked=s is self.k.target()); b.setMinimumHeight(52); b.clicked.connect(lambda _, n=s.name(): choose(n)); g.addWidget(b, i // 2, i % 2); bs.append(b)
         l.addLayout(g); self.pick(l, 'Other monitors', 'covers', (('Black', True), ('Leave as they are', False)), self.k.cover); p = QPushButton('Change PIN'); p.clicked.connect(self.k.change_pin); self.row(l, 'Grown-up PIN', p)
-        l.addWidget(self.note('To leave the game: press Esc or click the small lock in the top right corner, then type your PIN.')); l.addStretch(); l.addWidget(self.note(NAME + ' %s. Pictures: Microsoft Fluent Emoji (MIT). Voice made with Kokoro (Apache 2.0). Nothing is sent over the internet.' % VERSION)); return w
+        t = QCheckBox('Tell me in this area'); t.setChecked(self.k.updates.on); t.toggled.connect(self.tell); self.look = QPushButton('Check now'); self.look.clicked.connect(self.look_now); self.row(l, 'New versions', t, self.look); self.upd = self.note('You have version %s.' % VERSION); l.addWidget(self.upd)
+        l.addWidget(self.note('To leave the game: press Esc or click the small lock in the top right corner, then type your PIN.')); l.addStretch(); l.addWidget(self.note(NAME + ' %s. Pictures: Microsoft Fluent Emoji (MIT). Voice made with Kokoro (Apache 2.0). The game only goes online to ask GitHub for the newest version number, at most once a day and never while a child is playing. Nothing about you or the child is sent.' % VERSION)); return w
+
+    # new versions
+    def checked(self, version, asked, worked):
+        self.look.setEnabled(True)
+        if worked: self.newst.setText('Version %s is available.' % version); self.news.setVisible(bool(version))
+        if asked: self.upd.setText('Could not check for a new version. Check your internet connection and try again.' if not worked else 'Version %s is available.' % version if version else 'You have the newest version, %s.' % VERSION)
+    def look_now(self): self.look.setEnabled(False); self.upd.setText('Checking…'); self.k.updates.look(True)
+    def skip_news(self): self.k.updates.skip(self.k.updates.known()); self.news.hide()
+    def tell(self, on): self.k.updates.set_on(on); on or self.news.hide()
 
     # progress
     def progress(self):
@@ -473,7 +487,7 @@ class Panel(QWidget):
             with open(f, 'w', newline='') as o: c = csv.writer(o); c.writerow(['When', 'Game', 'Word', 'Turns with a sound', 'Turns']); [c.writerow([r['when'], r['game'], r['word'], r['sounds'], r['turns']]) for r in core.read_log()]
             self.pm.setText('Saved to ' + f)
         except OSError as e: self.pm.setText('Could not save: %s' % e.strerror)
-    def shut(self): self.stop_rec(); self.k.mic.measure = None; self.meter.stop(); self.k.mic.voice.disconnect(self.heard); self.k.mic.listen(False); self.hide(); self.deleteLater()
+    def shut(self): self.stop_rec(); self.k.mic.measure = None; self.meter.stop(); self.k.mic.voice.disconnect(self.heard); self.k.updates.checked.disconnect(self.checked); self.k.mic.listen(False); self.hide(); self.deleteLater()
 
 
 class Cover(QWidget):
@@ -489,7 +503,7 @@ def on_screen(w, screen):
 class Kiosk(QWidget):
     def __init__(self):
         super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint); self.setWindowTitle(NAME); self.setStyleSheet(STYLE)
-        self.s = Settings(); self.spk, self.mic = Speaker(self.s), Mic(self.s); self.covers, self.panel, self.pin, self.locked, self.may_close = [], None, None, False, False
+        self.s = Settings(); self.updates = Updates(VERSION, os.path.join(core.DATA, 'updates.json'), self); self.spk, self.mic = Speaker(self.s), Mic(self.s); self.covers, self.panel, self.pin, self.locked, self.may_close = [], None, None, False, False
         self.stage = Stage(self); self.setFocusPolicy(Qt.StrongFocus); self.place(); a = QApplication.instance()
         for sig in (a.screenAdded, a.screenRemoved, a.primaryScreenChanged): sig.connect(lambda *_: QTimer.singleShot(500, self.place))
         self.guard = QTimer(self); self.guard.timeout.connect(self.watch); self.guard.start(120)
@@ -556,6 +570,7 @@ class Kiosk(QWidget):
             if self.stage.mode == 'alldone' and not self.stage.time_up(): self.stage.mode = 'menu'
             self.stage.pause(False); self.setFocus(); self.grabKeyboard()
     def leave(self): self.may_close = True; self.close()
+    def download(self): QDesktopServices.openUrl(QUrl(DOWNLOAD_PAGE)); self.leave()        # the game covers the browser, so it has to close
     def closeEvent(self, e):
         if not self.may_close: e.ignore(); return
         self.releaseKeyboard(); self.guard.stop(); self.hide_panel(); self.spk.stop(); self.mic.stop(); desktop_locks(False); [c.hide() for c in self.covers]

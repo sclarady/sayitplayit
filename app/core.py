@@ -1,4 +1,4 @@
-"""Settings, sound in, sound out. No internet, nothing leaves this computer."""
+"""Settings, sound in, sound out. Nothing here goes online or leaves this computer."""
 import array, ctypes, hashlib, json, math, os, shutil, sys, tempfile, time, wave
 from PyQt5.QtCore import QObject, QProcess, QTimer, QUrl, pyqtSignal
 from words import GAMES, BEATS, PHRASES, spoken

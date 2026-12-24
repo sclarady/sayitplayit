@@ -37,6 +37,10 @@ Double-click the `.deb` file to open it in your software installer, then click *
 
 Or, in a terminal, in the folder with the file: `sudo apt install ./sayitplayit_*_all.deb`
 
+### New versions
+
+When there is a newer version, the grown-ups' area says so and has a button that closes the game and opens the download page. Nothing is ever installed by itself, and the child never sees the notice. Install the new version over the old one; your PIN, words, recordings and progress stay.
+
 ## Before the child plays
 
 1. **Choose a PIN.** You'll be asked the first time it starts.
@@ -78,7 +82,7 @@ Windows **Pro**, **Enterprise** and **Education** also have their own kiosk mode
 
 ## Privacy
 
-Nothing is sent over the internet. The microphone is used only to notice that a sound was made; words are never recognised or scored. Recordings of the child are never saved. Recordings you make of your own voice stay on your computer.
+The game only goes online to ask GitHub for the newest version number. It does this at most once a day, only while the grown-ups' area is open, never while a child is playing. Nothing about you or the child is sent. You can turn it off in the grown-ups' area, under **Screens**. The microphone is used only to notice that a sound was made; words are never recognised or scored. Recordings of the child are never saved. Recordings you make of your own voice stay on your computer.
 
 ## Building it yourself
 
