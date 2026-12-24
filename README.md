@@ -86,7 +86,7 @@ The game only goes online to ask GitHub for the newest version number. It does t
 
 ## Building it yourself
 
-Requires Python 3.8+ and PyQt5.
+Requires Python 3.8+ and PyQt5 (on Windows, also certifi: `pip install PyQt5==5.15.11 certifi`).
 
 - Run from the source: `python3 app/main.py`
 - Linux installer: `sh packaging/linux/build-deb.sh`
@@ -98,4 +98,4 @@ Pushing a tag such as `v1.2.0` makes GitHub build both installers and attach the
 
 Made by Shawn M. Clarady. Questions or ideas: **tuxsync@outlook.com**
 
-Say It Play It is free software under the **GNU General Public License version 3** (see `LICENSE`). Pictures are Microsoft Fluent Emoji (MIT), the voice was made with the Kokoro speech model (Apache 2.0), and the typeface is Andika by SIL International (SIL Open Font License). Full details are in `CREDITS.txt`.
+Say It Play It is free software under the **GNU General Public License version 3** (see `LICENSE`). Pictures are Microsoft Fluent Emoji (MIT), the voice is a blend of "Heart" and "Sarah" from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0), and the typeface is Andika by SIL International (SIL Open Font License). Full details are in `CREDITS.txt`.

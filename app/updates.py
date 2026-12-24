@@ -12,6 +12,8 @@ import urllib.request
 
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal
 
+import online
+
 PAGE = "https://github.com/sclarady/sayitplayit/releases/latest"
 FEED = "https://api.github.com/repos/sclarady/sayitplayit/releases/latest"
 DAY = 24 * 60 * 60
@@ -42,7 +44,7 @@ def read_release(data):
 
 def fetch_latest():
     request = urllib.request.Request(FEED, headers={"User-Agent": "SayItPlayIt", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(request, timeout=15) as reply:
+    with urllib.request.urlopen(request, timeout=15, context=online.context()) as reply:
         return read_release(reply.read(1024 * 1024))
 
 

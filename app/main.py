@@ -13,7 +13,7 @@ from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
 from updates import PAGE as DOWNLOAD_PAGE, Updates
 from words import GAMES, PHRASES
 
-VERSION = '1.4.0'
+VERSION = '1.5.0'
 NAME = 'Say It Play It'
 
 
@@ -460,7 +460,7 @@ class Panel(QWidget):
         for i, s in enumerate(sc): r = s.geometry(); b = QPushButton('%d:  %s   %d × %d%s' % (i + 1, s.name(), r.width(), r.height(), '   (main)' if s is QApplication.primaryScreen() else ''), checkable=True, checked=s is self.k.target()); b.setMinimumHeight(52); b.clicked.connect(lambda _, n=s.name(): choose(n)); g.addWidget(b, i // 2, i % 2); bs.append(b)
         l.addLayout(g); self.pick(l, 'Other monitors', 'covers', (('Black', True), ('Leave as they are', False)), self.k.cover); p = QPushButton('Change PIN'); p.clicked.connect(self.k.change_pin); self.row(l, 'Grown-up PIN', p)
         t = QCheckBox('Tell me in this area'); t.setChecked(self.k.updates.on); t.toggled.connect(self.tell); self.look = QPushButton('Check now'); self.look.clicked.connect(self.look_now); self.row(l, 'New versions', t, self.look); self.upd = self.note('You have version %s.' % VERSION); l.addWidget(self.upd)
-        l.addWidget(self.note('To leave the game: press Esc or click the small lock in the top right corner, then type your PIN.')); l.addStretch(); l.addWidget(self.note(NAME + ' %s. Pictures: Microsoft Fluent Emoji (MIT). Voice made with Kokoro (Apache 2.0). The game only goes online to ask GitHub for the newest version number, at most once a day and never while a child is playing. Nothing about you or the child is sent.' % VERSION)); return w
+        l.addWidget(self.note('To leave the game: press Esc or click the small lock in the top right corner, then type your PIN.')); l.addStretch(); l.addWidget(self.note(NAME + ' %s. Pictures: Microsoft Fluent Emoji (MIT). Voice: made with Kokoro (Apache License 2.0). The game only goes online to ask GitHub for the newest version number, at most once a day and never while a child is playing. Nothing about you or the child is sent.' % VERSION)); return w
 
     # new versions
     def checked(self, version, asked, worked):

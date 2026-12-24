@@ -3,7 +3,7 @@
 set -e
 V=$(sed -n "s/^VERSION = '\(.*\)'/\1/p" app/main.py)
 D=build/deb; rm -rf "$D"; mkdir -p "$D/DEBIAN" "$D/usr/bin" "$D/usr/lib/sayitplayit" "$D/usr/share/applications" "$D/usr/share/icons/hicolor/512x512/apps" "$D/usr/share/doc/sayitplayit"
-cp app/core.py app/games.py app/main.py app/updates.py app/words.py "$D/usr/lib/sayitplayit/"
+cp app/core.py app/games.py app/main.py app/online.py app/updates.py app/words.py "$D/usr/lib/sayitplayit/"
 cp -r app/assets "$D/usr/lib/sayitplayit/"
 cp app/assets/sayitplayit.png "$D/usr/share/icons/hicolor/512x512/apps/"
 cp CREDITS.txt "$D/usr/share/doc/sayitplayit/copyright"

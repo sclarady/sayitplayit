@@ -20,13 +20,26 @@ jobs:
           python-version: '3.11'
       - name: Install build tools
         # PyQt5 5.15.12 crashes as soon as a window program starts, so stay on 5.15.11.
-        run: pip install "PyQt5==5.15.11" "pyinstaller==6.*"
+        run: pip install "PyQt5==5.15.11" "pyinstaller==6.*" certifi
       - name: Check the code starts
         run: python app/main.py --version
       - name: Test the new-version check
         run: python tests/test_updates.py
+      - name: Test the voice clips and connecting
+        run: |
+          python tests/test_voice.py
+          if ($LASTEXITCODE) { exit 1 }
+          python tests/test_online.py
+      - name: Connect like a new Windows PC, without GitHub's certificates
+        shell: pwsh
+        run: |
+          ./tests/forget-certificates.ps1
+          python tests/check_new_windows.py
       - name: Build the program
         run: pyinstaller --noconfirm packaging/windows/sayitplayit.spec
+      - name: Check the certificates are inside
+        shell: pwsh
+        run: if (-not (Get-ChildItem dist -Recurse -Filter cacert.pem)) { throw 'The certificates are missing from the program' }
       - name: Start the program
         shell: pwsh
         timeout-minutes: 3
@@ -55,6 +68,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the .deb
         run: sh packaging/linux/build-deb.sh
+      - name: Install it and run the tests
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ./out/*.deb
+          sayitplayit --version
+          for t in voice online updates notice; do QT_QPA_PLATFORM=offscreen /usr/bin/python3 tests/test_$t.py; done
       - uses: actions/upload-artifact@v4
         with:
           name: linux-installer
