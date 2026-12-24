@@ -19,13 +19,24 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install build tools
-        run: pip install "PyQt5==5.15.*" "pyinstaller==6.*"
+        # PyQt5 5.15.12 crashes as soon as a window program starts, so stay on 5.15.11.
+        run: pip install "PyQt5==5.15.11" "pyinstaller==6.*"
       - name: Check the code starts
         run: python app/main.py --version
       - name: Test the new-version check
         run: python tests/test_updates.py
       - name: Build the program
         run: pyinstaller --noconfirm packaging/windows/sayitplayit.spec
+      - name: Start the program
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $app = Start-Process dist/SayItPlayIt/SayItPlayIt.exe -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The game closed by itself: $($app.ExitCode)" }
+          "Still running, answering: $($app.Responding)"
+          Stop-Process -Id $app.Id -Force
       - name: Build the installer
         shell: pwsh
         run: |
