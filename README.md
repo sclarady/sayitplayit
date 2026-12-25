@@ -94,6 +94,10 @@ Requires Python 3.8+ and PyQt5 (on Windows, also certifi: `pip install PyQt5==5.
 
 Pushing a tag such as `v1.2.0` makes GitHub build both installers and attach them to a new release.
 
+## Support
+
+If this app helped you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sclarady).
+
 ## Credits and license
 
 Made by Shawn M. Clarady. Questions or ideas: **tuxsync@outlook.com**
