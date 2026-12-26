@@ -16,6 +16,8 @@ It runs on **Windows** and **Linux**, works offline, and stays on one screen unt
 | Word Machine | CVC words: cat, cup, bus | Build the word from letters, then a try turns the gears |
 | Choo-Choo Train | CVCV words: mama, bye-bye | Drives a train, one car per beat |
 
+A friendly talking face beside the word card moves its mouth with the voice, showing how each sound is made: lips together for m, b and p, top teeth on the lip for f, round lips for oo, a wide smile for ee. It follows your own recordings too, and can be hidden under **Play** in the grown-ups' area.
+
 Each word is shown, then said. Then it is the child's turn. If they stay quiet, the word is said again slowly, and then the game goes on by itself, so silence never means losing.
 
 ## Download

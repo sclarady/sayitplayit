@@ -7,13 +7,13 @@ from PyQt5.QtCore import QDir, QLockFile, QPointF, QRectF, QSize, Qt, QTimer, QU
 from PyQt5.QtGui import QColor, QCursor, QDesktopServices, QFontDatabase, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QMessageBox, QProgressBar, QPushButton, QSlider, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
-import core, games
+import core, games, mouth
 from core import Mic, Settings, Speaker, voice_file
-from games import H, INK, NOTE, W, box, dot, foam, font, gear, pic, text
+from games import H, INK, NOTE, W, box, dot, draw_mouth, foam, font, gear, pic, text
 from updates import PAGE as DOWNLOAD_PAGE, Updates
 from words import GAMES, PHRASES
 
-VERSION = '1.5.0'
+VERSION = '1.6.2'
 NAME = 'Say It Play It'
 
 
@@ -82,13 +82,20 @@ class Stage(QWidget):
     def __init__(self, kiosk):
         super().__init__(kiosk); self.k = kiosk; self.s = kiosk.s; self.setMouseTracking(True)
         self.mode, self.game, self.clock, self.bg, self.bgkey = 'menu', None, 0.0, None, None
-        self.last = time.monotonic(); self.until = 0; self.clip = None; self.down = False; self.bits = games.Bits(); self.hover = -1; self.paused = False; self.muted = False
+        self.last = time.monotonic(); self.until = 0; self.clip = None; self.down = False; self.bits = games.Bits(); self.hover = -1; self.paused = False; self.talk = None; self.muted = False
         self.timer = QTimer(self); self.timer.setTimerType(Qt.PreciseTimer); self.timer.timeout.connect(self.frame); self.timer.start(16)
         self.mic, self.spk = kiosk.mic, kiosk.spk; self.mic.voice.connect(self.heard)
 
     # ---- things the games call
     def say(self, key, slow, then):
-        self.mic.listen(False); self.spk.play(voice_file(key, slow) if not self.muted else None, then) if key else QTimer.singleShot(50, then)
+        if not key: QTimer.singleShot(50, then); return
+        self.mic.listen(False); f = voice_file(key, slow); g = self.game
+        if f:      # the talking face says everything the game says, sound on or muted
+            text_ = g.label if g and key == g.item else key.replace('_', ' ')
+            self.talk = dict(key=key, shapes=mouth.shapes_for(key, text_, core.ASSETS), snd=mouth.sound_of(f), t0=time.monotonic())
+        def done():
+            self.talk = None; then()
+        self.spk.play(f if not self.muted else None, done)
     def say_back(self, clip, key, then):
         """Say the word; first play the player's own voice back if that is switched on."""
         if clip and self.s['echo'] and not self.muted:
@@ -117,7 +124,7 @@ class Stage(QWidget):
         if not items: return
         self.mode = 'game'; self.mic.start(); self.game = cls(self, items, self.s['rounds'])
     def home(self):
-        self.mic.listen(False); self.spk.stop(); self.game = None; self.clock = 0; self.mode = 'alldone' if self.time_up() else 'menu'
+        self.talk = None; self.mic.listen(False); self.spk.stop(); self.game = None; self.clock = 0; self.mode = 'alldone' if self.time_up() else 'menu'
     def begin_timer(self): self.until = time.monotonic() + self.s['minutes'] * 60 if self.s['minutes'] else 0
     def time_up(self): return bool(self.until) and time.monotonic() >= self.until
     def pause(self, on):
@@ -173,7 +180,12 @@ class Stage(QWidget):
                 p.setOpacity(1)
 
     def draw_game(self, p):
-        g = self.game; g.draw(p); g.bits.draw(p)
+        g = self.game; g.draw(p)
+        at = g.mouth_spot()
+        if at:
+            tk = self.talk
+            draw_mouth(p, *at, mouth.pose(tk['shapes'], tk['snd'], time.monotonic() - tk['t0']) if tk else mouth.SHAPES['rest'], bool(tk), g.mouth_size, self.clock)
+        g.bits.draw(p)
         box(p, 24, 20, 78, 70, 20, '#fff', INK, 5); h = QPainterPath(); h.moveTo(40, 54); h.lineTo(63, 32); h.lineTo(86, 54); p.setPen(QPen(INK, 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.setBrush(Qt.NoBrush); p.drawPath(h); p.drawRect(QRectF(48, 54, 30, 22))
         for i in range(g.total): dot(p, 126 + i * 26, 55, 8, '#FFD23F' if i < g.n else '#fff', INK, 3)
         if g.phase in ('model', 'listen', 'act'):       # the microphone shows only once it is really listening, so a quick answer is not lost
@@ -207,7 +219,14 @@ class Stage(QWidget):
         elif k == 'cv': pic(p, 'go', x, y, 170, math_sin(t * 2) * 5)
         elif k == 'cvc': gear(p, x - 62, y + 12, 68, t * .6, '#FFD23F'); gear(p, x + 58, y - 28, 56, -t * .73, '#FF8A2B'); gear(p, x + 66, y + 54, 32, t * 1.1, '#8AD19B', 8)
         else: pic(p, 'choo-choo', x + math_sin(t * 2) * 8, y, 180)
-    def draw_won(self, p): [games.Balloon.star(p, 400 + i * 200, 420 - 70 * (1 - abs(i - 2) / 2) + math_sin(self.clock * 3 + i) * 12, 95 * games.ease(self.clock * 2 - i * .25) + .1, True) for i in range(5)]; text(p, 'You did it!', 800, 660, 110)
+    def face(self, p, x, y, size=250):
+        tk = self.talk if self.s['mouth'] else None
+        if not self.s['mouth']: return
+        draw_mouth(p, x, y, mouth.pose(tk['shapes'], tk['snd'], time.monotonic() - tk['t0']) if tk else mouth.SHAPES['rest'], bool(tk), size, self.clock)
+    def draw_won(self, p):
+        self.face(p, 1290, 650, 230)
+        self._won(p)
+    def _won(self, p): [games.Balloon.star(p, 400 + i * 200, 420 - 70 * (1 - abs(i - 2) / 2) + math_sin(self.clock * 3 + i) * 12, 95 * games.ease(self.clock * 2 - i * .25) + .1, True) for i in range(5)]; text(p, 'You did it!', 800, 660, 110)
     def draw_alldone(self, p): dot(p, 800, 330, 150, '#F4E7B0'); dot(p, 745, 300, 24, '#DFCF8E'); dot(p, 850, 380, 34, '#DFCF8E'); text(p, 'All done for now', 800, 590, 100, '#fff'); text(p, 'That was great talking.', 800, 690, 46, '#DDE3F5', bold=False)
 
     # ---- mouse and keys
@@ -449,6 +468,7 @@ class Panel(QWidget):
     def play(self):
         w, l = self.page(); self.pick(l, 'Words in one game', 'rounds', [(str(n), n) for n in (3, 5, 8, 10)]); self.pick(l, 'Wait for a try', 'wait', [('%d seconds' % n, n) for n in (5, 8, 12, 20)]); l.addWidget(self.note('If the player stays quiet, the word is said again slowly. If they are still quiet, the game goes ahead by itself, so silence never means losing.'))
         self.pick(l, 'Play time', 'minutes', [('No limit', 0)] + [('%d min' % n, n) for n in (10, 15, 20, 30)], self.k.stage.begin_timer); l.addWidget(self.note('In the last five minutes, 5-4-3-2-1 counts down on the side, like a printed countdown board. The current turn finishes first, then “All done” stays up until you type the PIN.'))
+        self.pick(l, 'Talking face beside the word', 'mouth', (('Show', True), ('Hide', False))); l.addWidget(self.note('The face’s mouth moves with the voice to show how each sound is made: lips together for m, b and p, round for oo, wide for ee.'))
         a = QPushButton('Start play time over'); a.clicked.connect(lambda: (self.k.stage.begin_timer(), self.k.stage.home(), a.setText('Play time started over'))); self.row(l, '', a); l.addWidget(self.note('Helper key: press F9 (or Page Down, as on a slide clicker) when you heard a try but the microphone did not.')); l.addStretch(); return w
 
     # screens

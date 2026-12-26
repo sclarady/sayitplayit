@@ -111,6 +111,9 @@ class Bits:
 
 class Game:
     key = ''; title = ''; tries = 3; ear = (800, 822); card = (800, 165)
+    card_m = (665, 165); mouth_at = (1145, 165); mouth_size = 250       # card and talking mouth side by side
+
+    def mouth_spot(self): return self.mouth_at if self.app.s['mouth'] else None
 
     def __init__(self, app, items, rounds):
         self.app, self.bits, self.clock = app, Bits(), 0.0
@@ -185,7 +188,7 @@ class Game:
     def draw(self, p): pass
 
     def draw_card(self, p, cx=None, cy=None, w=620, h=230):
-        cx, cy = (cx, cy) if cx else self.card
+        cx, cy = (cx, cy) if cx else (self.card_m if self.app.s['mouth'] else self.card)
         k = 1 + (.05 * math.sin(min(1, self.t * 2) * math.pi) if self.phase in ('model', 'act') else 0)
         p.save(); p.translate(cx, cy); p.scale(k, k)
         box(p, -w / 2, -h / 2, w, h, 36, '#fff', '#F5A623' if self.phase == 'model' else INK, 7)
@@ -233,7 +236,7 @@ class Car(Game):
 
 
 class Balloon(Game):
-    key = 'vc'; title = 'Balloon Up'; card = (420, 300)
+    key = 'vc'; title = 'Balloon Up'; card = (420, 300); card_m = (345, 300); mouth_at = (790, 300)
     Y = (690, 535, 380, 225)
     def setup(self): self.col = random.choice(FOAM); self.y = self.Y[0]; self.popped = False
     def back(self, p):
@@ -265,6 +268,7 @@ class Balloon(Game):
 
 class Machine(Game):
     key = 'cvc'; title = 'Word Machine'
+    def mouth_spot(self): return (self.slots[-1][0] + 215, 165) if self.app.s['mouth'] else None
     def setup(self):
         ch = list(self.label[:8]); n = len(ch); self.ang = 0.0; self.out = 0.0; self.idle = 0.0; self.held = None
         self.slots = [(800 + (i - (n - 1) / 2) * 160, 165) for i in range(n)]
@@ -364,6 +368,7 @@ class Train(Game):
 
 class Bath(Game):
     key = 'letters'; title = 'Letter Bath'; tries = 2; ear = (800, 838)
+    mouth_at = (1215, 265)
     def __init__(self, *a): self.tub = []; self.hop = {}; super().__init__(*a)
     def setup(self): self.col = FOAM[self.n % 6]; self.y = 265.0; self.splash = False; self.tx = 0
     def update(self, dt):
@@ -412,6 +417,7 @@ class Bath(Game):
 
 class Rocket(Game):
     key = 'numbers'; title = 'Count Rocket'; tries = 2; ear = (420, 822)
+    mouth_at = (870, 244)
     def setup(self): self.k = int(self.item); self.fuel = 0; self.ry = 0.0; self.boom = False
     def spot(self, i): return 420 + (i % 5 - (min(5, self.k) - 1) / 2) * 108, 510 + i // 5 * 108
     def act_sound(self, clip):
@@ -448,6 +454,7 @@ class Rocket(Game):
 
 class Paint(Game):
     key = 'colors'; title = 'Paint Splash'; ear = (330, 822)
+    mouth_at = (497, 610); mouth_size = 205
     def setup(self): self.shape = self.n % 5; self.parts, self.lines = self.art(self.shape); self.done = 0; self.hit = False
     @staticmethod
     def art(k):
@@ -475,9 +482,88 @@ class Paint(Game):
         p.save(); p.translate(330, 290); p.scale(s, s); q = QPainterPath()
         for i in range(145): a = i * math.tau / 144; r = 165 + 30 * math.sin(a * 7 + self.clock * .8) + 14 * math.sin(a * 3); pt = QPointF(r * math.cos(a), r * math.sin(a)); q.moveTo(pt) if i == 0 else q.lineTo(pt)
         p.setPen(QPen(INK, 8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.setBrush(c); p.drawPath(q); p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 90)); p.drawEllipse(QPointF(-55, -70), 40, 24); p.restore()
-        box(p, 130, 530, 400, 140, 34, '#fff', '#F5A623' if self.phase == 'model' else INK, 7); text(p, self.label, 330, 598, 88, w=360)
+        lx, lw = (82, 278) if self.app.s['mouth'] else (130, 400)
+        box(p, lx, 530, lw, 140, 34, '#fff', '#F5A623' if self.phase == 'model' else INK, 7); text(p, self.label, lx + lw / 2, 598, 88, w=lw - 40)
         if self.phase == 'act' and self.prog < .4:
             u = self.prog / .4; t = self.parts[self.step].boundingRect().center(); x = mix(330, 1010 + t.x(), u); y = mix(290, 430 + t.y(), u) - 190 * math.sin(u * math.pi); dot(p, x, y, 46, c, INK, 6); [dot(p, x - 50 * j * (1 - u), y + 12 * j, 20 - 5 * j, c) for j in (1, 2)]
+
+
+def draw_face(p, R, t, talking):
+    """A friendly round face around the mouth: hair, eyes that blink, eyebrows, rosy cheeks."""
+    SKIN, LINE, HAIR = QColor('#FFD7B5'), QPen(INK, 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin), QColor('#7A4A2A')
+    if talking:                                                                                          # a soft glow while it talks
+        p.setPen(Qt.NoPen); p.setBrush(QColor(245, 166, 35, 70)); p.drawEllipse(QPointF(0, 0), R * 1.13, R * 1.13)
+    p.setPen(LINE); p.setBrush(SKIN)
+    for sx in (-1, 1): p.drawEllipse(QPointF(sx * R * .97, R * .05), R * .17, R * .22)                  # ears
+    p.drawEllipse(QPointF(0, 0), R, R)
+    head = QPainterPath(); head.addEllipse(QPointF(0, 0), R, R)
+    fringe = QPainterPath(); fringe.moveTo(-R * 1.2, -R * 1.3); fringe.lineTo(R * 1.2, -R * 1.3); fringe.lineTo(R * 1.2, -R * .05)
+    fringe.cubicTo(R * .95, -R * .2, R * .85, -R * .42, R * .62, -R * .44)                               # soft, short hair with a side sweep
+    fringe.cubicTo(R * .35, -R * .46, R * .2, -R * .3, -R * .05, -R * .38)
+    fringe.cubicTo(-R * .35, -R * .48, -R * .75, -R * .4, -R * .95, -R * .1)
+    fringe.lineTo(-R * 1.2, -R * .05); fringe.closeSubpath()
+    p.setBrush(HAIR); p.drawPath(head.intersected(fringe))
+    tuft = QPainterPath(); tuft.moveTo(-R * .05, -R * .97); tuft.cubicTo(R * .02, -R * 1.2, R * .3, -R * 1.16, R * .22, -R * .99)
+    p.setBrush(Qt.NoBrush); p.setPen(QPen(HAIR, 9, Qt.SolidLine, Qt.RoundCap)); p.drawPath(tuft)
+    p.setPen(Qt.NoPen); p.setBrush(QColor(255, 120, 130, 80))
+    for sx in (-1, 1): p.drawEllipse(QPointF(sx * R * .58, R * .22), R * .17, R * .11)                   # cheeks
+    blink = (t % 3.7) < .13
+    up = R * (.05 if talking else 0)
+    for sx in (-1, 1):
+        ex, ey = sx * R * .36, -R * .12
+        if blink:
+            p.setPen(QPen(QColor('#3B2A20'), 5, Qt.SolidLine, Qt.RoundCap)); p.drawArc(QRectF(ex - R * .1, ey - R * .06, R * .2, R * .12), 200 * 16, 140 * 16)
+        else:
+            p.setPen(Qt.NoPen); p.setBrush(QColor('#3B2A20')); p.drawEllipse(QPointF(ex, ey), R * .095, R * .115)          # friendly dot eyes
+            p.setBrush(QColor('#fff')); p.drawEllipse(QPointF(ex + R * .035, ey - R * .04), R * .035, R * .04)
+        p.setPen(QPen(HAIR, 6, Qt.SolidLine, Qt.RoundCap)); q = QPainterPath()
+        q.moveTo(ex - R * .13, ey - R * .22 - up); q.quadTo(ex, ey - R * .27 - up, ex + R * .13, ey - R * .22 - up); p.drawPath(q)
+    p.setPen(QPen(QColor('#E0A882'), 5, Qt.SolidLine, Qt.RoundCap)); p.setBrush(Qt.NoBrush)
+    p.drawArc(QRectF(-R * .1, R * .02, R * .2, R * .16), 200 * 16, 140 * 16)                           # nose
+
+
+def draw_mouth(p, cx, cy, pose, lit=False, size=250, t=0.0):
+    """A friendly face whose mouth shows the lips, teeth and tongue for each sound."""
+    w, o, rnd, tt, bt, tuck, tongue = pose
+    p.save(); p.translate(cx, cy)
+    R = size * .48; draw_face(p, R, t, lit)
+    p.translate(0, R * .5); p.scale(.62, .62)
+    W = size * .72 * (.35 + .75 * w) * (1 - .3 * rnd); H = size * (.015 + .46 * o)
+    lip = max(6.0, size * .055 * (1.25 if o < .02 else 1))
+    m = QPainterPath(); m.moveTo(-W / 2, 0)
+    m.cubicTo(-W / 2 * (1 - .45 * rnd) , -H * .75, W / 2 * (1 - .45 * rnd), -H * .75, W / 2, 0)
+    m.cubicTo(W / 2 * (1 - .4 * rnd), H * 1.1, -W / 2 * (1 - .4 * rnd), H * 1.1, -W / 2, 0); m.closeSubpath()
+    if H > 3 and not tuck:
+        p.setPen(Qt.NoPen); p.setBrush(QColor('#6B1E2B')); p.drawPath(m)
+        p.save(); p.setClipPath(m); top = -H * .6
+        if o > .2: p.setBrush(QColor('#E8737E')); p.drawEllipse(QPointF(0, H * .55), W * .32, H * .35)       # tongue at rest
+        if tt: p.setBrush(QColor('#fff')); p.drawRect(QRectF(-W, top - 20, 2 * W, 20 + min(H * .45, size * .065)))
+        if bt: p.setBrush(QColor('#fff')); p.drawRect(QRectF(-W, H * .78 - min(H * .4, size * .05), 2 * W, 40))
+        if tongue == 2: p.setBrush(QColor('#E8737E')); p.drawEllipse(QPointF(0, -H * .1), W * .2, H * .32)       # tongue up behind the teeth
+        p.restore()
+        if tongue == 1:                                                                                  # tongue tip between the teeth
+            p.setPen(QPen(QColor('#C4505D'), 3)); p.setBrush(QColor('#E8737E')); p.drawEllipse(QPointF(0, H * .25), W * .2, max(9, H * .45))
+            p.setBrush(QColor('#fff')); p.setPen(Qt.NoPen); p.drawRect(QRectF(-W * .3, -H * .45, W * .6, H * .3))
+    LIP = QColor('#D9576B')
+    if tuck:                                                                                             # f, v: top teeth resting on the lower lip
+        tw, th_ = W * .5, size * .07
+        p.setPen(QPen(QColor('#C9CFD4'), 2)); p.setBrush(QColor('#fff')); p.drawRoundedRect(QRectF(-tw / 2, -th_ * .55, tw, th_), 4, 4)
+        p.setPen(QPen(QColor('#E3E7EA'), 2)); [p.drawLine(QPointF(x, -th_ * .5), QPointF(x, th_ * .4)) for x in (-tw / 6, tw / 6)]
+        p.setPen(QPen(LIP, lip, Qt.SolidLine, Qt.RoundCap)); p.setBrush(Qt.NoBrush)
+        q = QPainterPath(); q.moveTo(-W / 2, 0); q.cubicTo(-W / 4, -th_ * 1.1, W / 4, -th_ * 1.1, W / 2, 0); p.drawPath(q)             # upper lip, lifted
+        p.setPen(QPen(LIP, lip * 1.5, Qt.SolidLine, Qt.RoundCap))
+        q = QPainterPath(); q.moveTo(-W * .42, th_ * .55); q.cubicTo(-W * .15, th_ * .2, W * .15, th_ * .2, W * .42, th_ * .55); p.drawPath(q)   # lower lip, tucked up
+    elif H > 3:
+        p.setPen(QPen(LIP, lip, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.setBrush(Qt.NoBrush); p.drawPath(m)
+    elif w < .54:                                                                                        # m, b, p: lips pressed together
+        p.setPen(QPen(LIP, lip * 1.05, Qt.SolidLine, Qt.RoundCap)); p.setBrush(Qt.NoBrush)
+        for dy in (-lip * .5, lip * .5):
+            q = QPainterPath(); q.moveTo(-W / 2, 0); q.cubicTo(-W / 4, dy * 1.6, W / 4, dy * 1.6, W / 2, 0); p.drawPath(q)
+        p.setPen(QPen(QColor('#C4505D'), 3, Qt.SolidLine, Qt.RoundCap)); p.drawLine(QPointF(-W / 2 - 8, -3), QPointF(-W / 2 - 4, 3)); p.drawLine(QPointF(W / 2 + 8, -3), QPointF(W / 2 + 4, 3))
+    else:                                                                                                # resting
+        p.setPen(QPen(LIP, lip, Qt.SolidLine, Qt.RoundCap)); p.setBrush(Qt.NoBrush)
+        q = QPainterPath(); q.moveTo(-W / 2, 0); q.cubicTo(-W / 4, 5, W / 4, 5, W / 2, 0); p.drawPath(q)
+    p.restore()
 
 
 ALL = [Bath, Rocket, Paint, Balloon, Car, Machine, Train]
