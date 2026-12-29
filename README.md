@@ -41,7 +41,7 @@ Or, in a terminal, in the folder with the file: `sudo apt install ./sayitplayit_
 
 ### New versions
 
-When there is a newer version, the grown-ups' area says so and has a button that closes the game and opens the download page. Nothing is ever installed by itself, and the child never sees the notice. Install the new version over the old one; your PIN, words, recordings and progress stay.
+When there is a newer version, the grown-ups' area says so and has a button. On Linux, **Close and update** closes the game, downloads the new version, checks it, asks for your password and installs it. On Windows, **Close and download** closes the game and opens the download page; install the new version over the old one. Nothing is installed until you click, and the child never sees the notice. Your PIN, words, recordings and progress stay.
 
 ## Before the child plays
 

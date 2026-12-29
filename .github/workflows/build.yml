@@ -72,7 +72,7 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ./out/*.deb
           sayitplayit --version
-          for t in voice online updates notice; do QT_QPA_PLATFORM=offscreen /usr/bin/python3 tests/test_$t.py; done
+          for t in voice online updates update_now notice; do QT_QPA_PLATFORM=offscreen /usr/bin/python3 tests/test_$t.py; done
       - uses: actions/upload-artifact@v4
         with:
           name: linux-installer

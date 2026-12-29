@@ -36,7 +36,7 @@ Section: education
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.8), python3-pyqt5, pulseaudio-utils | alsa-utils, ca-certificates
-Recommends: pulseaudio-utils
+Recommends: pulseaudio-utils, pkexec | policykit-1
 Replaces: tux-talk
 Breaks: tux-talk
 Provides: tux-talk

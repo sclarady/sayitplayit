@@ -10,10 +10,11 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QG
 import core, games, mouth
 from core import Mic, Settings, Speaker, voice_file
 from games import H, INK, NOTE, W, box, dot, draw_mouth, foam, font, gear, pic, text
+import update_now
 from updates import PAGE as DOWNLOAD_PAGE, Updates
 from words import GAMES, PHRASES
 
-VERSION = '1.6.2'
+VERSION = '1.6.3'
 NAME = 'Say It Play It'
 
 
@@ -314,7 +315,7 @@ class Panel(QWidget):
         b = QPushButton('Start the game' if not k.locked else 'Back to the game'); b.setObjectName('go'); b.clicked.connect(k.close_panel); top.addWidget(b)
         x = QPushButton('Close ' + NAME); x.setObjectName('stop'); x.clicked.connect(k.leave); top.addWidget(x)
         self.news = QWidget(); self.news.setObjectName('news'); h = QHBoxLayout(self.news); h.setContentsMargins(14, 8, 8, 8); self.newst = QLabel(''); h.addWidget(self.newst, 1); b = QPushButton('Skip this version'); b.clicked.connect(self.skip_news); h.addWidget(b)
-        b = QPushButton('Close and download'); b.setObjectName('go'); b.clicked.connect(k.download); h.addWidget(b); self.news.hide(); v.addWidget(self.news)
+        b = QPushButton('Close and update' if update_now.can_install() else 'Close and download'); b.setObjectName('go'); b.clicked.connect(k.download); h.addWidget(b); self.news.hide(); v.addWidget(self.news)
         self.tabs = QTabWidget(); self.tabs.setMinimumSize(200, 150); v.addWidget(self.tabs, 1)
         for n, f in (('Words', self.words), ('Sound', self.sound), ('Play', self.play), ('Screens', self.screens), ('Progress', self.progress)): self.tabs.addTab(self.scroll(f()), n)
         self.tabs.currentChanged.connect(lambda i: self.fill_progress() if i == 4 else None); self.meter = QTimer(self); self.meter.timeout.connect(self.tickm); self.meter.start(50); k.mic.start(); self.show(); self.raise_()
@@ -590,7 +591,10 @@ class Kiosk(QWidget):
             if self.stage.mode == 'alldone' and not self.stage.time_up(): self.stage.mode = 'menu'
             self.stage.pause(False); self.setFocus(); self.grabKeyboard()
     def leave(self): self.may_close = True; self.close()
-    def download(self): QDesktopServices.openUrl(QUrl(DOWNLOAD_PAGE)); self.leave()        # the game covers the browser, so it has to close
+    def download(self):        # the game covers everything else, so it has to close first
+        if update_now.can_install(): update_now.run_apart(VERSION)
+        else: QDesktopServices.openUrl(QUrl(DOWNLOAD_PAGE))
+        self.leave()
     def closeEvent(self, e):
         if not self.may_close: e.ignore(); return
         self.releaseKeyboard(); self.guard.stop(); self.hide_panel(); self.spk.stop(); self.mic.stop(); desktop_locks(False); [c.hide() for c in self.covers]
