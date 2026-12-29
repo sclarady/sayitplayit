@@ -50,6 +50,10 @@ jobs:
           if ($app.HasExited) { throw "The game closed by itself: $($app.ExitCode)" }
           "Still running, answering: $($app.Responding)"
           Stop-Process -Id $app.Id -Force
+      - name: Put the certificates back
+        if: always()
+        shell: pwsh
+        run: ./tests/restore-certificates.ps1
       - name: Build the installer
         shell: pwsh
         run: |
